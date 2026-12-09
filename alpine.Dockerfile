@@ -1,11 +1,15 @@
-# docker build --no-cache --progress=plain -t local/example:alpine -f alpine.Dockerfile .
+# Multi-platform, reproducible Go image.
+# Build with: docker buildx build --platform linux/amd64,linux/arm64 -f alpine.Dockerfile .
 
-# hadolint ignore=DL3007
-FROM golang:latest AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:a9a48511c94092783cd3f8021dc1588e1a8c38c7a1a1365dc14014785c9da7bc AS builder
 
-ENV CGO_ENABLED=0
+ARG TARGETOS
+ARG TARGETARCH
 
-WORKDIR /go/app/
+ENV CGO_ENABLED=0 \
+    GOTOOLCHAIN=local
+
+WORKDIR /src
 
 COPY <<EOF main.go
 package main
@@ -42,52 +46,22 @@ func main() {
 }
 EOF
 
-RUN \
-    set -eux ; \
-    go mod init webserver ; \
-    go mod tidy ; \
-    go build -o webserver . ; \
-    echo "Build done !"
+RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
+    set -eux; \
+    go mod init webserver; \
+    go mod tidy; \
+    GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" CGO_ENABLED=0 \
+      go build -trimpath -ldflags="-s -w" -o /out/webserver .
 
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS production
 
-
-# hadolint ignore=DL3006,DL3007
-FROM alpine:latest AS production
-
-ARG VCS_REF
-ARG BUILD_DATE
-ARG VERSION
-
-LABEL org.opencontainers.image.title="" \
-      org.opencontainers.image.authors="" \
-      org.opencontainers.image.vendor="" \
-      org.opencontainers.image.version="${VERSION}" \
-      org.opencontainers.image.created="${BUILD_DATE}" \
-      org.opencontainers.image.revision="${VCS_REF}" \
-      org.opencontainers.image.description="" \
-      org.opencontainers.image.documentation="" \
-      org.opencontainers.image.base.name="docker.io/library/alpine:latest" \
+LABEL org.opencontainers.image.title="Multi-architecture Go web server" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.url="" \
-      org.opencontainers.image.source="https://github.com/Tob1as/docker-build-example"
+      org.opencontainers.image.source="https://github.com/nomulabhavani/multiarch-docker-ci-optimization"
 
 ENV PORT=8080
-#ENV HEALTHCHECK_PORT=8080
 
-# hadolint ignore=DL3018
-RUN set -eux ; \
-    apk add --no-cache \
-        curl \
-        netcat-openbsd \
-    ; \
-    echo "Install packages done!"
-
-# Copy files from your build
-COPY --from=builder --chown=nobody:nogroup /go/app/webserver /app/webserver
-
-# Copy HEALTHCHECK <https://github.com/Tob1as/docker-healthcheck>
-# hadolint ignore=DL3022
-#COPY --from=docker.io/tobi312/tools:healthcheck --chown=nobody:nogroup /usr/local/bin/healthcheck /usr/local/bin/healthcheck
+COPY --from=builder --chown=nobody:nogroup /out/webserver /app/webserver
 
 USER nobody
 
@@ -95,7 +69,5 @@ EXPOSE 8080/tcp
 ENTRYPOINT ["/app/webserver"]
 CMD ["--text=Nothing to see here!"]
 
-# healthcheck (check with: docker inspect --format='{{json .State.Health}}' <container-id>)
-HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD /usr/bin/curl -f http://localhost:8080 || exit 1
-#HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD /usr/bin/nc -z -w1 localhost 8080 || exit 1
-#HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD ["/usr/local/bin/healthcheck"]
+# Alpine's built-in BusyBox wget avoids installing curl in the runtime image.
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD busybox wget -q --spider http://127.0.0.1:8080/ || exit 1
