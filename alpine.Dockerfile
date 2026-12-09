@@ -48,6 +48,7 @@ EOF
 
 RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
     set -eux; \
+    mkdir -p /out; \
     go mod init webserver; \
     go mod tidy; \
     GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" CGO_ENABLED=0 \
