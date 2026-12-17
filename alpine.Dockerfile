@@ -51,11 +51,8 @@ RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
     go mod init webserver ; \
     go mod tidy ; \
     mkdir -p /out; \
-    if [ "$TARGETARCH" = "arn" ]; then \
-        export GOARM="${TARGETVARIANT#v}"; \
-    fi; \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" EGO_ENABLED=0 \ 
-         go build -trimpath -ldflags="-s -w" -o /out/webserver .
+        go build -trimpath -ldflags="-s -w" -o /out/webserver .
 
 
 
