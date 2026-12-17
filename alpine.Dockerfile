@@ -1,9 +1,13 @@
 # docker build --no-cache --progress=plain -t local/example:alpine -f alpine.Dockerfile .
 
 # hadolint ignore=DL3007
-FROM golang:latest AS builder
+FROM --platform=$BUILDPLATFORM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS builder
 
-ENV CGO_ENABLED=0
+ARG TARGETOS
+ARG TARGETARCH
+ARG TARGETVARIANT
+
+ENV CGO_ENABLED=0 \ GOTOOLCHAIN=local
 
 WORKDIR /go/app/
 
@@ -42,17 +46,21 @@ func main() {
 }
 EOF
 
-RUN \
+RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
     set -eux ; \
     go mod init webserver ; \
     go mod tidy ; \
-    go build -o webserver . ; \
-    echo "Build done !"
+    mkdir -p /out; \
+    if [ "$TARGETARCH" = "arn" ]; then \
+        export GOARM="${TARGETVARIANT#v}"; \
+    fi; \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" EGO_ENABLED=0 \ 
+         go build -trimpath -ldflags="-s -w" -o /out/webserver .
 
 
 
 # hadolint ignore=DL3006,DL3007
-FROM alpine:latest AS production
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS production
 
 ARG VCS_REF
 ARG BUILD_DATE
@@ -96,6 +104,6 @@ ENTRYPOINT ["/app/webserver"]
 CMD ["--text=Nothing to see here!"]
 
 # healthcheck (check with: docker inspect --format='{{json .State.Health}}' <container-id>)
-HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD /usr/bin/curl -f http://localhost:8080 || exit 1
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD  wget -q -0 /dev/null http://127.0.1:8080/ || exit 1
 #HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD /usr/bin/nc -z -w1 localhost 8080 || exit 1
 #HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD ["/usr/local/bin/healthcheck"]
