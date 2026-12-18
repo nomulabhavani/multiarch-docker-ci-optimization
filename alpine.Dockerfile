@@ -47,13 +47,13 @@ func main() {
 }
 EOF
 
-RUN --mount=type=cahe,target=/root/.cache/go-build,sharing=locked\
+RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked\
     set -eux ; \
     mkdir -p /out; \
     go mod init webserver ; \
     go mod tidy ; \
     GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" CGO_ENABLED=0 \
-    go build trimpath -ldflags="-s -w" -o /out/webserver .
+    go build -trimpath -ldflags="-s -w" -o /out/webserver .
 
 
 
