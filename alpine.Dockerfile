@@ -3,12 +3,12 @@
 # hadolint ignore=DL3007
 FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS builder
 
-ARG TARGETOS 
-ARG TERGETARCH
+ARG TARGETOS
+ARG TARGETARCH
 
 
 ENV CGO_ENABLED=0 \
-    GOTOOLCHAIN=local 
+    GOTOOLCHAIN=local
 
 WORKDIR /go/app/
 
@@ -48,11 +48,11 @@ func main() {
 EOF
 
 RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
-    set -eux ; \
+    set -eux; \
+    go mod init webserver; \
+    go mod tidy; \
     mkdir -p /out; \
-    go mod init webserver ; \
-    go mod tidy ; \
-    GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" CGO_ENABLED=0 \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" CGO_ENABLED=0 \
         go build -trimpath -ldflags="-s -w" -o /out/webserver .
 
 
