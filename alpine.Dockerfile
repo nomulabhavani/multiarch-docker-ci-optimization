@@ -1,7 +1,7 @@
 # docker build --no-cache --progress=plain -t local/example:alpine -f alpine.Dockerfile .
 
 # hadolint ignore=DL3007
-FROM --platform=$BULIDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS builder
 
 ARG TARGETOS 
 ARG TERGETARCH
